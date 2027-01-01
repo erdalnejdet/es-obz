@@ -148,12 +148,45 @@
 
   /* ---- Vídeo del hospital ---- */
   const vbox = $('#video-modal');
+  /* Subtítulos en español: van en una franja bajo la imagen para no tapar los rótulos en turco.
+     A pantalla completa la franja no se ve, así que los dibuja el propio reproductor. */
+  const sub = $('.sub', vbox || document);
+  let subTrack = null;
+  const subtitles = (v, name) => {
+    if (!sub) return;
+    $$('track', v).forEach(t => t.remove()); sub.textContent = '';
+    const el = Object.assign(document.createElement('track'), { kind: 'subtitles', srclang: 'es', label: 'Español', src: `${ROOT}assets/video/${name}.es.vtt` });
+    v.append(el); subTrack = el.track; subTrack.mode = 'hidden';
+    subTrack.oncuechange = () => { const c = el.track.activeCues; sub.textContent = el.track.mode === 'hidden' && c && c.length ? c[0].text : ''; };
+  };
+  const subFull = on => { if (subTrack && subTrack.mode !== 'disabled') { subTrack.mode = on ? 'showing' : 'hidden'; if (on) sub.textContent = ''; } };
+  if (sub) {
+    const v = $('video', vbox);
+    document.addEventListener('fullscreenchange', () => subFull(document.fullscreenElement === v));
+    v.addEventListener('webkitbeginfullscreen', () => subFull(true));
+    v.addEventListener('webkitendfullscreen', () => subFull(false));
+  }
   $$('[data-video]').forEach(b => b.addEventListener('click', () => {
     const v = $('video', vbox);
     v.src = `${ROOT}assets/video/${b.dataset.video}.mp4`; v.poster = `${ROOT}assets/video/${b.dataset.video}.jpg`;
+    subtitles(v, b.dataset.video);
+    vbox.classList.toggle('is-v', 'vertical' in b.dataset);
     vbox.showModal(); v.play().catch(() => {}); track('video_open', { video: b.dataset.video });
   }));
-  vbox?.addEventListener('close', () => $('video', vbox).pause());
+  vbox?.addEventListener('close', () => { if (!vbox.open) $('video', vbox).pause(); });
+
+  /* ---- Cifras que cuentan, barras que crecen y vídeo de ambiente ---- */
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const seen = (els, fn) => { const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { io.unobserve(x.target); fn(x.target); } }), { threshold: .2 }); els.forEach(x => io.observe(x)); };
+  const num = n => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
+  if (!still) seen($$('[data-cuenta]'), el => {
+    const to = +el.dataset.cuenta, t0 = performance.now();
+    const tick = t => { const k = Math.min(1, Math.max(0, (t - t0) / 1300)); el.textContent = num(Math.round(to * (1 - (1 - k) ** 3))); if (k < 1) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+  seen($$('.tpo'), el => el.setAttribute('data-visto', ''));
+  const amb = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting && !still) x.target.play().catch(() => {}); else x.target.pause(); }));
+  $$('[data-ambiente]').forEach(v => amb.observe(v));
 
   /* La barra inferior del móvil se retira cuando el formulario ya está a la vista */
   const dock = $('.dock');
